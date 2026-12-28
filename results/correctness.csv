@@ -1,0 +1,14 @@
+case,n_nodes,n_edges,result_size,recursive_ops,iterative_ops,recursive_depth,match,output_hash
+empty,0,0,0,0,0,0,True,e3b0c44298fc1c14
+single_node,1,0,1,1,1,1,True,559aead08264d579
+single_self_loop,1,1,1,2,1,2,True,559aead08264d579
+two_node_cycle,2,2,2,3,2,3,True,b17c8419f544abd0
+cycle_with_tail,4,3,4,4,4,4,True,17f5f129f4c76996
+diamond_small,4,4,4,5,4,3,True,17f5f129f4c76996
+multi_root_overlap,4,3,4,5,4,3,True,39781ce47fd7c513
+disconnected,4,2,2,2,2,2,True,b17c8419f544abd0
+chain_12,12,11,12,12,12,12,True,5aff3b6a688b121b
+diamond_7,15,25,15,223,15,8,True,4eef54e259d8d697
+random_20,20,34,20,48,20,4,True,75fd432e171e0198
+random_50,50,92,50,144,50,4,True,7101d02f22cfa734
+random_100,100,188,100,280,100,4,True,80fb82a839352a71

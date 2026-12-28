@@ -1,0 +1,910 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Laporan Tugas Besar CAK2BAB2</title>
+<style>
+@page { size: A4; margin: 18mm 16mm; }
+body { font-family: "DejaVu Sans", Arial, sans-serif; font-size: 10.5pt; line-height: 1.45; color: #111; max-width: 900px; margin: 0 auto; padding: 24px; }
+h1 { font-size: 20pt; line-height: 1.25; border-bottom: 2px solid #222; padding-bottom: 8px; }
+h2 { font-size: 14pt; margin-top: 22px; border-bottom: 1px solid #bbb; padding-bottom: 4px; }
+h3 { font-size: 12pt; margin-top: 16px; }
+table { border-collapse: collapse; width: 100%; margin: 8px 0 16px; font-size: 8.8pt; }
+th, td { border: 1px solid #999; padding: 4px 5px; text-align: left; vertical-align: top; }
+th { background: #eee; }
+code, pre { font-family: "DejaVu Sans Mono", monospace; font-size: 8.8pt; }
+pre { background: #f5f5f5; border: 1px solid #ddd; padding: 8px; white-space: pre-wrap; word-break: break-word; }
+img { max-width: 100%; height: auto; display: block; margin: 8px auto 6px; page-break-inside: avoid; }
+p {
+}
+a { color: #0645ad; }
+</style>
+</head>
+<body>
+<h1>Analisis Kompleksitas Resolusi Dependensi Transitif pada Package Manager Lingua Tungga: DFS Rekursif Tanpa Memoization vs Worklist Iteratif</h1>
+<p><strong>Tugas Besar CAK2BAB2 — Analisis Kompleksitas Algoritma</strong>
+<strong>Semester Ganjil 2026/2027</strong></p>
+<h2>1. Identitas Anggota dan Tujuan Laporan</h2>
+<table>
+<thead>
+<tr>
+<th>Nama</th>
+<th>NIM</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Muhammad Najib Robbani</td>
+<td>103042580006</td>
+</tr>
+</tbody>
+</table>
+<p>Seed data uji: <strong>103042580006</strong> (jumlah NIM anggota kelompok).</p>
+<p><strong>Tujuan laporan ini</strong> adalah membandingkan dua cara mencari seluruh paket yang dibutuhkan oleh sebuah paket pada package manager Lingua Tungga: cara <strong>rekursif</strong> dan cara <strong>iteratif</strong>. Perbandingan dilakukan dari dua sisi: teori kompleksitas waktu dan hasil pengukuran nyata (waktu berjalan, jumlah operasi, dan kedalaman rekursi). Hasilnya dipakai untuk menentukan algoritma mana yang lebih tepat untuk kasus package manager.</p>
+<p><strong>Peta laporan:</strong> Bagian 2 menjelaskan masalah dengan bahasa sederhana dan daftar istilah; Bagian 3 menjelaskan dua algoritma; Bagian 4–5 menjelaskan cara dan hasil pengujian; Bagian 6 menghubungkan hasil dengan teori; Bagian 7 berisi kesimpulan.</p>
+<h2>2. Studi Kasus dan Istilah Penting</h2>
+<h3>2.1 Apa itu Lingua Tungga dan package manager <code>lt</code>?</h3>
+<p><strong>Lingua Tungga</strong> adalah bahasa pemrograman dengan compiler bernama <code>lt</code>. Satu berkas sumber <code>.lt</code> dapat dikompilasi menjadi library untuk beberapa bahasa target (TypeScript, Python, Go, C, dan Rust) dengan perilaku yang sama. Lingua Tungga tidak memiliki runtime, <code>main</code>, atau I/O sendiri; hasilnya adalah library untuk bahasa host.</p>
+<p><code>lt</code> berperan sebagai <strong>package manager</strong> untuk proyek Lingua Tungga. Dependensi dideklarasikan di berkas <code>lt.toml</code>, lalu hasil resolusinya disimpan di <code>lt.lock</code> sebagai graf dependensi. Perintah seperti <code>lt add</code>, <code>lt update</code>, dan <code>lt vendor</code> harus menghitung seluruh paket yang dibutuhkan secara transitif. Implementasi aslinya dapat dilihat pada <a href="https://github.com/gntrees/lingua-tungga/blob/main/crates/lt-pkg/src/lib.rs">sumber lt-pkg</a> (fungsi <code>resolve_deep</code> dan <code>prune_lock</code>). Dokumentasi resmi: <a href="https://lingua-tungga.gntrees.com/">lingua-tungga.gntrees.com</a>.</p>
+<p>Contoh sederhana graf dependensi:</p>
+<pre><code class="language-text">app  -&gt;  ui, util
+ui   -&gt;  util
+util -&gt;  core
+</code></pre>
+<p>Jika root-nya <code>app</code>, maka seluruh paket yang harus tersedia adalah <code>{app, ui, util, core}</code>. Bentuk <em>diamond</em> muncul ketika dua paket (misalnya <code>ui</code> dan fitur lain) sama-sama membutuhkan <code>util</code>, sehingga <code>util</code> dapat dicapai melalui lebih dari satu jalur.</p>
+<p><strong>Klarifikasi metodologi:</strong> aplikasi yang diuji pada tugas ini adalah program simulasi mandiri berbahasa Python yang memodelkan graf dependensi tersebut dengan data sintetis ber-seed. Program ini <strong>tidak menjalankan compiler <code>lt</code> secara langsung</strong>; repositori Lingua Tungga menjadi acuan domain, konteks nyata, dan model masalah.</p>
+<h3>2.2 Deskripsi masalah dengan bahasa sederhana</h3>
+<p>Bayangkan sebuah proyek membutuhkan paket <strong>A</strong>. Paket A sendiri membutuhkan paket <strong>B</strong> dan <strong>C</strong>. Paket B membutuhkan <strong>D</strong>, dan paket C juga membutuhkan <strong>D</strong>. Pertanyaannya: <strong>paket apa saja yang harus tersedia agar A bisa dipakai?</strong> Jawabannya adalah A, B, C, dan D. Kumpulan paket itulah yang disebut <strong>transitive dependency closure</strong>.</p>
+<p>Package manager Lingua Tungga melakukan pekerjaan ini ketika pengguna menjalankan <code>lt add</code>, <code>lt update</code>, atau <code>lt vendor</code>. Hal ini terdokumentasi pada <a href="https://github.com/gntrees/lingua-tungga/blob/main/docs/package-manager.md">dokumentasi package manager</a> dan <a href="https://github.com/gntrees/lingua-tungga/blob/main/docs/import-v4.md">desain import v4</a>, serta diimplementasikan pada <a href="https://github.com/gntrees/lingua-tungga/blob/main/crates/lt-pkg/src/lib.rs">sumber lt-pkg</a> (fungsi <code>resolve_deep</code> dan <code>prune_lock</code>).</p>
+<p>Secara formal, masalah dimodelkan sebagai <strong>graf berarah</strong> <code>G = (V, E)</code>:</p>
+<ul>
+<li><strong>node</strong> <code>v ∈ V</code> menyatakan sebuah paket;</li>
+<li><strong>edge</strong> berarah <code>(u, v) ∈ E</code> menyatakan bahwa paket <code>u</code> bergantung pada paket <code>v</code>;</li>
+<li><strong>masukan</strong> adalah graf dependensi dan himpunan paket root <code>R</code> (paket awal yang ditanyakan);</li>
+<li><strong>keluaran</strong> adalah daftar paket yang dapat dicapai (<strong>reachable</strong>) dari <code>R</code>, diurutkan menurut aturan tetap (abjad) agar hasil kedua algoritma bisa dibandingkan langsung.</li>
+</ul>
+<h3>2.3 Glosarium istilah</h3>
+<table>
+<thead>
+<tr>
+<th>Istilah</th>
+<th>Arti sederhana</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Package manager</td>
+<td>Program yang mengelola paket/dependensi proyek, misalnya <code>lt</code>.</td>
+</tr>
+<tr>
+<td>Dependensi</td>
+<td>Paket lain yang dibutuhkan oleh sebuah paket.</td>
+</tr>
+<tr>
+<td>Transitive dependency closure</td>
+<td>Semua paket yang akhirnya dibutuhkan, termasuk kebutuhan dari kebutuhan (A butuh B, B butuh D → A juga butuh D).</td>
+</tr>
+<tr>
+<td>Graf berarah</td>
+<td>Kumpulan node dan panah antar node; panah <code>u → v</code> berarti <code>u</code> butuh <code>v</code>.</td>
+</tr>
+<tr>
+<td>Root</td>
+<td>Paket awal tempat pencarian dimulai.</td>
+</tr>
+<tr>
+<td>Reachable</td>
+<td>Dapat dijangkau dari root dengan mengikuti panah dependensi.</td>
+</tr>
+<tr>
+<td>DAG</td>
+<td><em>Directed Acyclic Graph</em>: graf berarah yang tidak memiliki putaran/siklus.</td>
+</tr>
+<tr>
+<td>Siklus</td>
+<td>Ketika paket saling membutuhkan secara melingkar, misalnya A → B → A.</td>
+</tr>
+<tr>
+<td>Diamond</td>
+<td>Bentuk graf bercabang lalu menyatu kembali (A → B, A → C, B → D, C → D).</td>
+</tr>
+<tr>
+<td>Rekursif</td>
+<td>Fungsi yang memanggil dirinya sendiri untuk menyelesaikan sub-masalah.</td>
+</tr>
+<tr>
+<td>Iteratif</td>
+<td>Penyelesaian dengan perulangan/loop dan struktur data tumpukan/daftar tunggu (stack, LIFO = Last-In First-Out).</td>
+</tr>
+<tr>
+<td>DFS</td>
+<td>Depth-First Search: penelusuran mendalam dengan mengikuti satu cabang sedalam mungkin sebelum mundur.</td>
+</tr>
+<tr>
+<td>BFS</td>
+<td>Breadth-First Search: penelusuran melebar, memeriksa semua tetangga satu lapisan sebelum lapisan berikutnya.</td>
+</tr>
+<tr>
+<td>Hash keluaran</td>
+<td>Sidik digital pendek dari hasil, dipakai untuk membandingkan keluaran dua algoritma tanpa mencetak seluruh daftar.</td>
+</tr>
+<tr>
+<td>Memoization</td>
+<td>Menyimpan hasil yang sudah pernah dihitung agar tidak dihitung ulang.</td>
+</tr>
+<tr>
+<td><code>visited</code></td>
+<td>Himpunan paket yang sudah pernah dikunjungi (dipakai versi iteratif).</td>
+</tr>
+<tr>
+<td><code>active</code></td>
+<td>Himpunan paket pada jalur yang sedang ditelusuri (dipakai versi rekursif untuk mencegah siklus).</td>
+</tr>
+<tr>
+<td>Worklist / stack</td>
+<td>Daftar paket yang menunggu diproses; pada implementasi ini berbentuk stack (LIFO).</td>
+</tr>
+<tr>
+<td>Kompleksitas <code>O(...)</code></td>
+<td>Notasi untuk menggambarkan bagaimana waktu tumbuh ketika ukuran masukan membesar. Misalnya <code>O(V + E)</code> berarti waktu tumbuh sebanding dengan jumlah paket ditambah jumlah dependensi.</td>
+</tr>
+<tr>
+<td>Rekurens</td>
+<td>Relasi yang menyatakan nilai <code>T(d)</code> berdasarkan nilai sebelumnya, <code>T(d-1)</code>.</td>
+</tr>
+<tr>
+<td>Stack overflow</td>
+<td>Kesalahan ketika rekursi terlalu dalam sehingga memori stack habis.</td>
+</tr>
+</tbody>
+</table>
+<h3>2.4 Alasan pemilihan studi kasus</h3>
+<ol>
+<li>Berakar pada konteks nyata: resolusi dependensi adalah fungsi inti package manager, bukan soal buku teks.</li>
+<li>Graf dependensi nyata dapat berbentuk <strong>diamond</strong>: banyak paket berbagi dependensi yang sama. Bentuk ini membuat perbedaan antara penelusuran rekursif tanpa memoization dan penelusuran iteratif dengan himpunan <code>visited</code> sangat terasa.</li>
+<li>Tidak termasuk studi kasus yang dilarang (Fibonacci, faktorial, Menara Hanoi, binary search murni, perpangkatan, atau pengurutan umum tanpa konteks domain).</li>
+<li>Pengecekan spreadsheet pengajuan saat pengerjaan tidak menunjukkan topik serupa dari kelompok lain.</li>
+</ol>
+<h2>3. Deskripsi Algoritma</h2>
+<p>Kedua algoritma menerima masukan graf dependensi dan daftar root, lalu menghasilkan himpunan paket reachable yang sama. Keluaran diurutkan abjad sebelum dibandingkan/dicetak.</p>
+<h3>3.1 Versi Rekursif (DFS / Depth-First Search naive tanpa memoization)</h3>
+<pre><code class="language-text">function CLOSURE_REC(v, adj, result, active):
+    if v in active: return              # sudah ada di jalur ini -&gt; hentikan agar tidak berulang tanpa henti
+    active.add(v)                       # tandai v sedang ditelusuri
+    result.add(v)                       # catat v sebagai paket yang ditemukan
+    for w in adj[v]:                    # untuk setiap dependensi langsung v
+        CLOSURE_REC(w, adj, result, active)
+    active.remove(v)                    # hapus dari jalur aktif setelah selesai
+</code></pre>
+<p><strong>Arti parameter:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Arti</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>v</code></td>
+<td>Paket yang sedang dikunjungi.</td>
+</tr>
+<tr>
+<td><code>adj</code></td>
+<td>Peta <code>adj[paket]</code> = daftar paket yang dibutuhkan oleh <code>paket</code>.</td>
+</tr>
+<tr>
+<td><code>result</code></td>
+<td>Himpunan semua paket yang sudah ditemukan.</td>
+</tr>
+<tr>
+<td><code>active</code></td>
+<td>Himpunan paket pada jalur saat ini; hanya untuk mencegah siklus, bukan untuk memangkas penelusuran.</td>
+</tr>
+</tbody>
+</table>
+<p>Untuk versi iteratif: <code>roots</code> adalah daftar paket awal, <code>visited</code> adalah himpunan paket yang sudah selesai diproses, dan <code>stack</code> adalah daftar tunggu (tumpukan, LIFO) paket yang akan diproses.</p>
+<p>Versi ini <strong>tidak</strong> memakai himpunan <code>visited</code> global. Akibatnya, paket yang dapat dicapai melalui banyak jalur akan dieksplorasi ulang melalui setiap jalur. Baris <code>active.remove(v)</code> penting: setelah selesai menelusuri satu cabang, <code>v</code> dihapus dari jalur aktif agar cabang lain tidak salah mengira terjadi siklus.</p>
+<h3>3.2 Versi Iteratif (worklist + visited)</h3>
+<pre><code class="language-text">function CLOSURE_ITER(roots, adj):
+    visited = empty set                 # paket yang sudah selesai diproses
+    stack = salin roots                 # paket yang menunggu diproses
+    while stack not empty:
+        v = stack.pop()
+        if v in visited: continue       # sudah pernah diproses -&gt; lewati
+        visited.add(v)                  # tandai v sudah diproses
+        for w in adj[v]:                # untuk setiap dependensi langsung v
+            if w not in visited:
+                stack.push(w)           # masukkan w ke daftar tunggu
+    return visited
+</code></pre>
+<p>Versi ini memproses setiap node paling banyak sekali dan memeriksa setiap edge dari node yang diproses sekali. Karena tidak ada pemanggilan fungsi ke diri sendiri, versi ini tidak dibatasi kedalaman rekursi.</p>
+<h3>3.3 Contoh penelusuran graf kecil</h3>
+<p>Misalkan A membutuhkan B dan C, lalu B dan C sama-sama membutuhkan D (<code>A → B, A → C, B → D, C → D</code>).</p>
+<ul>
+<li><strong>Rekursif:</strong> A memanggil B, B memanggil D (D dicatat), kembali ke A, lalu A memanggil C, C memanggil D lagi. D dikunjungi <strong>dua kali</strong>, sehingga total pemanggilan fungsi = 5 (A, B, D, C, D) untuk 4 paket.</li>
+<li><strong>Iteratif:</strong> A diproses dan memasukkan B, C; B diproses dan memasukkan D; C diproses dan D sudah ada di <code>visited</code>/tidak diproses ulang; D diproses sekali. Total node diproses = <strong>4</strong> (A, B, C, D).</li>
+</ul>
+<p>Inilah inti perbedaan kedua algoritma: pada graf dengan subgraf berbagi, versi rekursif tanpa memoization mengulang pekerjaan, sedangkan versi iteratif dengan <code>visited</code> tidak.</p>
+<h3>3.4 Alasan pemilihan algoritma</h3>
+<p>Pemilihan kedua versi didasarkan pada karakteristik masalah package manager: dependensi dapat membentuk diamond (subgraf berbagi), sehingga biaya penelusuran sangat ditentukan oleh ada/tidaknya pemangkasan subgraf yang sudah dikunjungi. Versi rekursif naive mewakili pendekatan langsung yang intuitif, sedangkan versi iteratif dengan <code>visited</code> mewakili pendekatan worklist yang lazim dipakai pada resolver package manager produksi.</p>
+<h2>4. Metode Pengujian</h2>
+<h3>4.1 Lingkungan Pengujian</h3>
+<table>
+<thead>
+<tr>
+<th>Komponen</th>
+<th>Spesifikasi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sistem operasi</td>
+<td>Linux x86_64 (Ubuntu, kernel 6.8.0-51-generic)</td>
+</tr>
+<tr>
+<td>CPU</td>
+<td>AMD Ryzen 3 3250U (4 logical CPU)</td>
+</tr>
+<tr>
+<td>RAM</td>
+<td>±13 GiB</td>
+</tr>
+<tr>
+<td>Bahasa</td>
+<td>Python 3.12.3</td>
+</tr>
+<tr>
+<td>Pustaka grafik</td>
+<td>matplotlib 3.11.0</td>
+</tr>
+<tr>
+<td>Mode eksekusi</td>
+<td>satu proses, tanpa paralelisme</td>
+</tr>
+</tbody>
+</table>
+<p>Agar percobaan rantai panjang tidak berhenti karena batas bawaan Python (sekitar 1 000), batas rekursi dinaikkan menjadi <strong>20 000</strong> melalui <code>sys.setrecursionlimit(max(..., 20000))</code> pada program benchmark dan correctness. Kedalaman rekursi maksimum yang benar-benar terjadi tetap dicatat di CSV.</p>
+<h3>4.2 Seed dan Generator Data</h3>
+<ul>
+<li>Seed: <strong>103042580006</strong> = jumlah NIM anggota.</li>
+<li>Setiap ukuran menggunakan seed turunan <code>random.Random(f"{seed}:{scenario}:{ukuran}")</code>, sehingga data dapat direproduksi secara independen.</li>
+<li><strong>Skenario diamond:</strong> graf berlapis dengan 1 root, <code>d</code> transisi, dan 2 node per layer selain layer root. Setiap node pada layer <code>i</code> terhubung ke semua node layer <code>i+1</code>. Jumlah jalur root-ke-leaf adalah <code>2^d</code> (untuk <code>d = 2</code> ada 4 jalur: kiri-kiri, kiri-kanan, kanan-kiri, kanan-kanan; untuk <code>d = 3</code> ada 8 jalur). Label node dan urutan adjacency dibangkitkan pseudo-acak dari seed. Ini adalah kasus terburuk untuk algoritma rekursif.</li>
+<li><strong>Skenario chain:</strong> rantai <code>n</code> node (setiap node hanya punya satu dependensi berikutnya), kasus terbaik untuk kedua algoritma.</li>
+<li><strong>Skenario random:</strong> DAG berlapis acak (<code>Directed Acyclic Graph</code>, graf berarah tanpa siklus) dengan <code>n</code> node, 4 layer (tingkat kedalaman dari root), out-degree 1–3 (banyaknya dependensi langsung), dan setiap node dijamin punya minimal satu incoming edge (panah masuk dari layer sebelumnya). Dipakai sebagai pelengkap pengujian skala iteratif dari 100 sampai 100 000 node (tiga orde besaran).</li>
+</ul>
+<h3>4.3 Ukuran, Pengulangan, dan Metrik</h3>
+<ul>
+<li>Minimal 10 ukuran berbeda per skenario utama:</li>
+<li>diamond: <code>d = 6, 8, 10, 12, 14, 16, 18, 19, 20, 21, 22</code>;</li>
+<li>chain: <code>n = 50, 100, 200, 300, 500, 700, 1 000, 1 300, 1 600, 2 000</code>;</li>
+<li>random: <code>n = 100, 200, 500, 1 000, 2 000, 5 000, 10 000, 20 000, 50 000, 100 000</code>.</li>
+<li>Setiap ukuran diulang <strong>5 kali</strong>; dilaporkan <strong>median</strong> waktu berjalan.</li>
+<li>Metrik yang dicatat: waktu berjalan (ms), jumlah operasi dasar (versi rekursif = jumlah pemanggilan fungsi; versi iteratif = jumlah paket yang diambil dan diproses dari stack), jumlah edge diperiksa, kedalaman rekursi maksimum, jumlah hasil, dan hash keluaran (sidik digital hasil untuk membandingkan keluaran).</li>
+<li>Batas waktu per percobaan rekursif: 60 detik (ketentuan untuk algoritma eksponensial). Pada rentang yang dipilih, seluruh percobaan selesai di bawah batas.</li>
+<li>Data mentah lengkap (260 baris) disertakan dalam paket pengumpulan sebagai berkas data mentah hasil pengukuran <code>raw_measurements.csv</code>.</li>
+</ul>
+<h2>5. Hasil Pengukuran</h2>
+<blockquote>
+<p><strong>Catatan format angka:</strong> pada laporan ini koma (<code>,</code>) adalah pemisah desimal dan spasi adalah pemisah ribuan. Contoh: <code>0,048</code> berarti nol koma nol empat delapan; <code>2 047</code> berarti dua ribu empat puluh tujuh. Nilai pada tabel adalah median 5 ulangan; data lengkap dan presisi penuh ada pada berkas data mentah hasil pengukuran <code>raw_measurements.csv</code> yang disertakan dalam paket pengumpulan.</p>
+</blockquote>
+<h3>5.1 Pengujian Kebenaran</h3>
+<p>Seluruh 13 kasus uji (termasuk graf kosong, node tunggal, siklus, siklus dengan ekor, diamond, multi-root, disconnected, chain, dan DAG acak) menghasilkan keluaran identik antara versi rekursif, versi iteratif, dan <strong>oracle BFS</strong> (<em>Breadth-First Search</em>, penelusuran melebar; algoritma pembanding sederhana yang hasilnya dianggap benar). Pada seluruh 260 baris benchmark, <code>output_hash</code> versi rekursif dan iteratif juga identik untuk setiap ukuran. Pada baris <code>diamond_small</code>, paket D dikunjungi dua kali oleh versi rekursif sehingga operasinya 5, bukan 4.</p>
+<p><strong>Tabel 5.1</strong> Hasil pengujian kebenaran. Kolom <code>Ops rek.</code> = jumlah pemanggilan fungsi rekursif; <code>Ops iter.</code> = jumlah node diproses; <code>Depth rek.</code> = kedalaman rekursi maksimum.</p>
+<table>
+<thead>
+<tr>
+<th>Kasus</th>
+<th>V</th>
+<th>E</th>
+<th>Hasil</th>
+<th>Ops rek.</th>
+<th>Ops iter.</th>
+<th>Depth rek.</th>
+<th>Cocok</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>empty</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>Ya</td>
+</tr>
+<tr>
+<td>single_node</td>
+<td>1</td>
+<td>0</td>
+<td>1</td>
+<td>1</td>
+<td>1</td>
+<td>1</td>
+<td>Ya</td>
+</tr>
+<tr>
+<td>single_self_loop</td>
+<td>1</td>
+<td>1</td>
+<td>1</td>
+<td>2</td>
+<td>1</td>
+<td>2</td>
+<td>Ya</td>
+</tr>
+<tr>
+<td>two_node_cycle</td>
+<td>2</td>
+<td>2</td>
+<td>2</td>
+<td>3</td>
+<td>2</td>
+<td>3</td>
+<td>Ya</td>
+</tr>
+<tr>
+<td>cycle_with_tail</td>
+<td>4</td>
+<td>3</td>
+<td>4</td>
+<td>4</td>
+<td>4</td>
+<td>4</td>
+<td>Ya</td>
+</tr>
+<tr>
+<td>diamond_small</td>
+<td>4</td>
+<td>4</td>
+<td>4</td>
+<td>5</td>
+<td>4</td>
+<td>3</td>
+<td>Ya</td>
+</tr>
+<tr>
+<td>multi_root_overlap</td>
+<td>4</td>
+<td>3</td>
+<td>4</td>
+<td>5</td>
+<td>4</td>
+<td>3</td>
+<td>Ya</td>
+</tr>
+<tr>
+<td>disconnected</td>
+<td>4</td>
+<td>2</td>
+<td>2</td>
+<td>2</td>
+<td>2</td>
+<td>2</td>
+<td>Ya</td>
+</tr>
+<tr>
+<td>chain_12</td>
+<td>12</td>
+<td>11</td>
+<td>12</td>
+<td>12</td>
+<td>12</td>
+<td>12</td>
+<td>Ya</td>
+</tr>
+<tr>
+<td>diamond_7</td>
+<td>15</td>
+<td>25</td>
+<td>15</td>
+<td>223</td>
+<td>15</td>
+<td>8</td>
+<td>Ya</td>
+</tr>
+<tr>
+<td>random_20</td>
+<td>20</td>
+<td>34</td>
+<td>20</td>
+<td>48</td>
+<td>20</td>
+<td>4</td>
+<td>Ya</td>
+</tr>
+<tr>
+<td>random_50</td>
+<td>50</td>
+<td>92</td>
+<td>50</td>
+<td>144</td>
+<td>50</td>
+<td>4</td>
+<td>Ya</td>
+</tr>
+<tr>
+<td>random_100</td>
+<td>100</td>
+<td>188</td>
+<td>100</td>
+<td>280</td>
+<td>100</td>
+<td>4</td>
+<td>Ya</td>
+</tr>
+</tbody>
+</table>
+<h3>5.2 Skenario Diamond (Kasus Terburuk Rekursif)</h3>
+<p><strong>Tabel 5.2</strong> Waktu dan operasi pada graf diamond. <code>V</code> = jumlah node, <code>E</code> = jumlah edge, <code>d</code> = kedalaman.</p>
+<table>
+<thead>
+<tr>
+<th>d</th>
+<th>V</th>
+<th>E</th>
+<th>Rekursif (ms)</th>
+<th>Ops rekursif</th>
+<th>Depth rek.</th>
+<th>Iteratif (ms)</th>
+<th>Ops iteratif</th>
+<th>Rasio waktu</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>6</td>
+<td>13</td>
+<td>22</td>
+<td>0,048</td>
+<td>127</td>
+<td>7</td>
+<td>0,006</td>
+<td>13</td>
+<td>8,2×</td>
+</tr>
+<tr>
+<td>8</td>
+<td>17</td>
+<td>30</td>
+<td>0,207</td>
+<td>511</td>
+<td>9</td>
+<td>0,008</td>
+<td>17</td>
+<td>27,2×</td>
+</tr>
+<tr>
+<td>10</td>
+<td>21</td>
+<td>38</td>
+<td>1,07</td>
+<td>2 047</td>
+<td>11</td>
+<td>0,013</td>
+<td>21</td>
+<td>84,8×</td>
+</tr>
+<tr>
+<td>12</td>
+<td>25</td>
+<td>46</td>
+<td>3,73</td>
+<td>8 191</td>
+<td>13</td>
+<td>0,010</td>
+<td>25</td>
+<td>365×</td>
+</tr>
+<tr>
+<td>14</td>
+<td>29</td>
+<td>54</td>
+<td>14,77</td>
+<td>32 767</td>
+<td>15</td>
+<td>0,012</td>
+<td>29</td>
+<td>1 268×</td>
+</tr>
+<tr>
+<td>16</td>
+<td>33</td>
+<td>62</td>
+<td>58,93</td>
+<td>131 071</td>
+<td>17</td>
+<td>0,014</td>
+<td>33</td>
+<td>4 300×</td>
+</tr>
+<tr>
+<td>18</td>
+<td>37</td>
+<td>70</td>
+<td>242,4</td>
+<td>524 287</td>
+<td>19</td>
+<td>0,015</td>
+<td>37</td>
+<td>16 361×</td>
+</tr>
+<tr>
+<td>19</td>
+<td>39</td>
+<td>74</td>
+<td>477,3</td>
+<td>1 048 575</td>
+<td>20</td>
+<td>0,016</td>
+<td>39</td>
+<td>29 684×</td>
+</tr>
+<tr>
+<td>20</td>
+<td>41</td>
+<td>78</td>
+<td>986,5</td>
+<td>2 097 151</td>
+<td>21</td>
+<td>0,017</td>
+<td>41</td>
+<td>57 956×</td>
+</tr>
+<tr>
+<td>21</td>
+<td>43</td>
+<td>82</td>
+<td>2 200,6</td>
+<td>4 194 303</td>
+<td>22</td>
+<td>0,023</td>
+<td>43</td>
+<td>96 720×</td>
+</tr>
+<tr>
+<td>22</td>
+<td>45</td>
+<td>86</td>
+<td>4 530,6</td>
+<td>8 388 607</td>
+<td>23</td>
+<td>0,019</td>
+<td>45</td>
+<td>238 266×</td>
+</tr>
+</tbody>
+</table>
+<p>Gambar 5.1 menunjukkan waktu berjalan kedua algoritma terhadap kedalaman <code>d</code>. Versi rekursif meledak secara eksponensial, sedangkan versi iteratif hampir datar.</p>
+<p><img alt="Gambar 5.1 Waktu berjalan vs kedalaman — skenario diamond" src="../results/plots/running_time_diamond.png" /></p>
+<p><strong>Gambar 5.1</strong> Perbandingan waktu berjalan rekursif dan iteratif pada skenario diamond.</p>
+<p>Gambar 5.2 memakai skala logaritmik (setiap langkah ke atas berarti sekitar 10 kali lipat) untuk membandingkan versi rekursif dengan kurva teoretis <code>O(2^d)</code>. Garis putus-putus adalah kurva teoretis yang digeser agar sejajar dengan data; yang penting adalah kemiringannya sama, bukan nilai mutlaknya.</p>
+<p><img alt="Gambar 5.2 Rekursif vs kurva teoretis 2^d (skala log)" src="../results/plots/log_theory_diamond.png" /></p>
+<p><strong>Gambar 5.2</strong> Versi rekursif dibandingkan dengan kurva teoretis <code>O(2^d)</code> pada skala log.</p>
+<p>Gambar 5.3 membandingkan jumlah operasi dasar kedua algoritma pada skenario diamond.</p>
+<p><img alt="Gambar 5.3 Jumlah operasi dasar diamond" src="../results/plots/ops_diamond.png" /></p>
+<p><strong>Gambar 5.3</strong> Jumlah operasi dasar vs kedalaman pada skenario diamond.</p>
+<h3>5.3 Skenario Chain (Kasus Terbaik)</h3>
+<p><strong>Tabel 5.3</strong> Waktu dan operasi pada graf rantai.</p>
+<table>
+<thead>
+<tr>
+<th>n</th>
+<th>V</th>
+<th>E</th>
+<th>Rekursif (ms)</th>
+<th>Depth rek.</th>
+<th>Ops rek.</th>
+<th>Iteratif (ms)</th>
+<th>Ops iter.</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>50</td>
+<td>50</td>
+<td>49</td>
+<td>0,025</td>
+<td>50</td>
+<td>50</td>
+<td>0,020</td>
+<td>50</td>
+</tr>
+<tr>
+<td>100</td>
+<td>100</td>
+<td>99</td>
+<td>0,075</td>
+<td>100</td>
+<td>100</td>
+<td>0,042</td>
+<td>100</td>
+</tr>
+<tr>
+<td>200</td>
+<td>200</td>
+<td>199</td>
+<td>0,164</td>
+<td>200</td>
+<td>200</td>
+<td>0,077</td>
+<td>200</td>
+</tr>
+<tr>
+<td>300</td>
+<td>300</td>
+<td>299</td>
+<td>0,213</td>
+<td>300</td>
+<td>300</td>
+<td>0,109</td>
+<td>300</td>
+</tr>
+<tr>
+<td>500</td>
+<td>500</td>
+<td>499</td>
+<td>0,424</td>
+<td>500</td>
+<td>500</td>
+<td>0,189</td>
+<td>500</td>
+</tr>
+<tr>
+<td>700</td>
+<td>700</td>
+<td>699</td>
+<td>0,688</td>
+<td>700</td>
+<td>700</td>
+<td>0,305</td>
+<td>700</td>
+</tr>
+<tr>
+<td>1 000</td>
+<td>1 000</td>
+<td>999</td>
+<td>0,922</td>
+<td>1000</td>
+<td>1 000</td>
+<td>0,420</td>
+<td>1 000</td>
+</tr>
+<tr>
+<td>1 300</td>
+<td>1 300</td>
+<td>1 299</td>
+<td>1,36</td>
+<td>1300</td>
+<td>1 300</td>
+<td>0,578</td>
+<td>1 300</td>
+</tr>
+<tr>
+<td>1 600</td>
+<td>1 600</td>
+<td>1 599</td>
+<td>1,48</td>
+<td>1600</td>
+<td>1 600</td>
+<td>0,637</td>
+<td>1 600</td>
+</tr>
+<tr>
+<td>2 000</td>
+<td>2 000</td>
+<td>1 999</td>
+<td>1,76</td>
+<td>2000</td>
+<td>2 000</td>
+<td>1,10</td>
+<td>2 000</td>
+</tr>
+</tbody>
+</table>
+<p>Gambar 5.4 menunjukkan bahwa pada graf rantai kedua algoritma tumbuh kira-kira linear; versi rekursif sedikit lebih lambat karena biaya pemanggilan fungsi.</p>
+<p><img alt="Gambar 5.4 Waktu berjalan pada graf rantai" src="../results/plots/running_time_chain.png" /></p>
+<p><strong>Gambar 5.4</strong> Kasus terbaik — waktu berjalan pada graf rantai.</p>
+<h3>5.4 Skenario Random DAG (Skala Iteratif)</h3>
+<p><strong>Tabel 5.4</strong> Skala iteratif pada DAG acak. <code>Edge diperiksa</code> = banyaknya relasi dependensi yang dicek.</p>
+<table>
+<thead>
+<tr>
+<th>n</th>
+<th>V</th>
+<th>E</th>
+<th>Iteratif (ms)</th>
+<th>Ops iteratif</th>
+<th>Edge diperiksa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>100</td>
+<td>100</td>
+<td>188</td>
+<td>0,067</td>
+<td>100</td>
+<td>188</td>
+</tr>
+<tr>
+<td>200</td>
+<td>200</td>
+<td>348</td>
+<td>0,139</td>
+<td>200</td>
+<td>348</td>
+</tr>
+<tr>
+<td>500</td>
+<td>500</td>
+<td>888</td>
+<td>0,327</td>
+<td>500</td>
+<td>888</td>
+</tr>
+<tr>
+<td>1 000</td>
+<td>1 000</td>
+<td>1 734</td>
+<td>0,561</td>
+<td>1 000</td>
+<td>1 734</td>
+</tr>
+<tr>
+<td>2 000</td>
+<td>2 000</td>
+<td>3 496</td>
+<td>1,03</td>
+<td>2 000</td>
+<td>3 496</td>
+</tr>
+<tr>
+<td>5 000</td>
+<td>5 000</td>
+<td>8 827</td>
+<td>2,67</td>
+<td>5 000</td>
+<td>8 827</td>
+</tr>
+<tr>
+<td>10 000</td>
+<td>10 000</td>
+<td>17 515</td>
+<td>5,93</td>
+<td>10 000</td>
+<td>17 515</td>
+</tr>
+<tr>
+<td>20 000</td>
+<td>20 000</td>
+<td>35 023</td>
+<td>16,30</td>
+<td>20 000</td>
+<td>35 023</td>
+</tr>
+<tr>
+<td>50 000</td>
+<td>50 000</td>
+<td>87 715</td>
+<td>94,59</td>
+<td>50 000</td>
+<td>87 715</td>
+</tr>
+<tr>
+<td>100 000</td>
+<td>100 000</td>
+<td>176 055</td>
+<td>138,1</td>
+<td>100 000</td>
+<td>176 055</td>
+</tr>
+</tbody>
+</table>
+<p>Gambar 5.5 memakai skala log pada kedua sumbu; hubungan yang mendekati garis lurus menunjukkan pertumbuhan yang mendekati linear.</p>
+<p><img alt="Gambar 5.5 Skala iteratif pada DAG acak" src="../results/plots/scaling_iterative_random.png" /></p>
+<p><strong>Gambar 5.5</strong> Skala iteratif pada DAG acak (sumbu log-log).</p>
+<h2>6. Analisis Kompleksitas dan Perbandingan</h2>
+<h3>6.1 Penurunan Kompleksitas Teoretis</h3>
+<h4>Versi iteratif — analisis penjumlahan</h4>
+<p>Misalkan <code>V = |V|</code> dan <code>E = |E|</code>. Setiap node dimasukkan ke <code>visited</code> paling banyak sekali. Untuk setiap node yang diproses, seluruh edge keluar diperiksa sekali. Secara sederhana: setiap paket menyumbang 1 operasi kunjungan ditambah 1 operasi untuk tiap dependensi yang dimilikinya. Jumlah operasi:</p>
+<p><code>T(V, E) = O(Σ_{v∈V} (1 + outdegree(v))) = O(V + E)</code></p>
+<p>Notasi <code>O(V + E)</code> berarti waktu tumbuh sebanding dengan jumlah paket ditambah jumlah dependensi. Hasil ini berlaku untuk kasus terbaik, rata-rata, dan terburuk.</p>
+<p>Ruang yang digunakan versi iteratif: <code>visited</code> berukuran <code>O(V)</code>. Stack bisa berukuran sampai <code>O(E)</code> karena sebuah node dapat dimasukkan lebih dari sekali sebelum akhirnya diproses (implementasi ini memeriksa <code>visited</code> saat node diambil dari stack). Jika pengecekan <code>visited</code> dilakukan saat memasukkan node ke stack, ruang stack bisa ditekan menjadi <code>O(V)</code>.</p>
+<h4>Versi rekursif — relasi rekurens</h4>
+<p>Pada graf diamond lengkap dengan <code>d</code> transisi dan lebar 2, misalkan <code>T(d)</code> adalah jumlah pemanggilan rekursif dari root. Root dan setiap node perantara memiliki 2 anak; node daun adalah base case (titik berhenti).</p>
+<ul>
+<li><code>T(0) = 1</code> (satu node daun, tanpa anak)</li>
+<li><code>T(d) = 2·T(d - 1) + 1</code> untuk <code>d &gt;= 1</code> (1 pemanggilan untuk node ini + 2 sub-pohon anak)</li>
+</ul>
+<p>Hitung beberapa nilai untuk melihat polanya:</p>
+<ul>
+<li><code>T(0) = 1</code></li>
+<li><code>T(1) = 2·1 + 1 = 3</code></li>
+<li><code>T(2) = 2·3 + 1 = 7</code></li>
+<li><code>T(3) = 2·7 + 1 = 15</code></li>
+</ul>
+<p>Polanya adalah <code>2^(d+1) - 1</code>. Pembuktian dengan induksi: untuk <code>d = 0</code>, <code>2^1 - 1 = 1</code> (benar). Jika <code>T(d-1) = 2^d - 1</code>, maka <code>T(d) = 2·(2^d - 1) + 1 = 2^(d+1) - 1</code> (terbukti).</p>
+<p>Jadi <code>T(d) = O(2^d)</code>. Karena <code>V = 1 + 2d</code>, maka <code>d = (V - 1) / 2</code>, sehingga <code>T(V) = O(2^(V/2))</code> — eksponensial terhadap jumlah node pada graf diamond lengkap.</p>
+<ul>
+<li><strong>Terbaik:</strong> graf rantai/pohon tanpa sharing → setiap node dikunjungi sekali → <code>O(V + E)</code>.</li>
+<li><strong>Terburuk:</strong> graf diamond berlapis → <code>O(2^d)</code>, atau secara umum sebanding dengan jumlah jalur root-ke-node.</li>
+<li><strong>Rata-rata:</strong> bergantung pada derajat sharing subgraf; untuk graf acak dapat berada di antara keduanya.</li>
+<li><strong>Ruang versi rekursif:</strong> tidak ada himpunan <code>visited</code>; yang disimpan hanya <code>result</code> berisi <code>V</code> paket, <code>active</code> sepanjang satu jalur (paling banyak <code>d</code> paket), dan stack rekursi sedalam <code>d</code>. Total <code>O(V + d)</code>, di luar penyimpanan graf <code>O(V + E)</code>.</li>
+</ul>
+<h3>6.2 Perbandingan Teori dan Data Empiris</h3>
+<p><strong>Skenario diamond (Tabel 5.2, Gambar 5.1–5.3):</strong></p>
+<ul>
+<li>Jumlah operasi rekursif yang terukur <strong>tepat</strong> mengikuti <code>2^(d+1) - 1</code>: <code>d = 6</code> menghasilkan 127 operasi, sedangkan rumus <code>2^7 - 1 = 127</code>; <code>d = 22</code> menghasilkan 8388607 operasi, sesuai <code>2^23 - 1 = 8 388 607</code>. Hal ini sangat sesuai dengan penurunan relasi rekurens.</li>
+<li>Jumlah operasi iteratif juga tepat <code>V = 2d + 1</code>: 13 operasi pada <code>d = 6</code> (<code>V = 13</code>) dan 45 operasi pada <code>d = 22</code> (<code>V = 45</code>).</li>
+<li>Pada rentang <code>d &gt;= 18</code>, penambahan kedalaman sebesar 1 meningkatkan waktu rekursif sekitar <strong>1,97–2,23×</strong> (mendekati faktor 2), sesuai pertumbuhan <code>O(2^d)</code>.</li>
+<li>Rasio waktu rekursif/iteratif membesar dari puluhan kali pada <code>d</code> kecil menjadi sekitar <strong>238 266×</strong> pada <code>d = 22</code> (4 530,6 ms vs 0,019 ms).</li>
+<li>Waktu iteratif hampir datar (0,006–0,023 ms) karena jumlah node pada skenario ini hanya 13–45 node; nilainya didominasi biaya tambahan (overhead) pemanggilan Python dan ketelitian alat pengukur waktu (sekitar 0,001 ms), bukan pertumbuhan algoritmik.</li>
+</ul>
+<p><strong>Skenario chain (Tabel 5.3, Gambar 5.4):</strong></p>
+<ul>
+<li>Kedua algoritma melakukan tepat <code>n</code> operasi pada rantai <code>n</code> node.</li>
+<li>Waktu keduanya tumbuh mendekati linear; versi rekursif sedikit lebih lambat karena biaya tambahan pemanggilan fungsi rekursif (1,76 ms vs 1,10 ms pada <code>n = 2 000</code>).</li>
+<li>Kedalaman rekursi maksimum sama dengan <code>n</code> (50–2 000). Ini menunjukkan risiko <em>stack overflow</em> jika rantai jauh lebih panjang daripada batas memori stack.</li>
+</ul>
+<p><strong>Skenario random DAG (Tabel 5.4, Gambar 5.5):</strong></p>
+<ul>
+<li>Rentang <code>n</code> 100–100 000 (tiga orde besaran) menunjukkan waktu iteratif tumbuh dari 0,067 ms ke 138,1 ms, sejalan dengan <code>O(V + E)</code>. Jumlah edge pada graf tumbuh linear terhadap <code>n</code> (188 edge pada <code>n = 100</code>; 176 055 edge pada <code>n = 100 000</code>).</li>
+<li>Pada grafik log-log (Gambar 5.5) pertumbuhan tampak hampir linear; sedikit penyimpangan dari garis lurus ideal dapat disebabkan cache memori, alokasi struktur data, dan biaya tambahan Python per node.</li>
+</ul>
+<h3>6.3 Penyebab Penyimpangan</h3>
+<ol>
+<li><strong>Ketelitian alat ukur pada ukuran kecil:</strong> waktu iteratif 0,006–0,023 ms berada dekat batas ketelitian pengukuran, sehingga variasinya tidak sepenuhnya mencerminkan pertumbuhan algoritmik.</li>
+<li><strong>Biaya tambahan Python:</strong> versi rekursif memiliki biaya per pemanggilan lebih tinggi (membuat dan menghapus <em>frame</em> fungsi, mengubah himpunan <code>active</code>) dibanding loop iteratif. Ini menjelaskan pengali pada kurva (kurva bergeser ke atas), bukan perubahan kelas kompleksitas.</li>
+<li><strong>Median dan noise sistem operasi:</strong> pengukuran 5 ulangan dengan median mengurangi pengaruh noise, tetapi variasi kecil tetap ada pada nilai sub-milidetik.</li>
+<li><strong>Memori/cache:</strong> pada skenario random 100 000 node, waktu per node dapat sedikit meningkat karena cache dan alokasi memori; secara asimtotik tetap linear terhadap <code>V + E</code>.</li>
+</ol>
+<h3>6.4 Kapan Masing-masing Algoritma Tepat Digunakan</h3>
+<ul>
+<li><strong>Rekursif naive tanpa memoization tidak tepat</strong> untuk package manager nyata yang grafnya dapat memiliki banyak sharing/diamond, karena jumlah jalur dapat eksponensial terhadap jumlah paket.</li>
+<li><strong>Rekursif dengan memoization/visited</strong> (<code>visited</code> menyimpan hasil yang sudah pernah dihitung agar tidak dihitung ulang) akan memiliki kompleksitas waktu <code>O(V + E)</code>, tetapi masih memiliki risiko <em>stack overflow</em> untuk graf yang sangat dalam (rantai panjang). Untuk ukuran graf package manager, kedalaman dapat melebihi batas stack bahasa pemrograman.</li>
+<li><strong>Iteratif dengan <code>visited</code> tepat digunakan</strong> untuk implementasi package manager produksi: waktu linear <code>O(V + E)</code>, tidak dibatasi kedalaman rekursi, dan mudah ditambah pemangkasan pada saat node dimasukkan ke worklist untuk menghemat memori.</li>
+</ul>
+<h2>7. Kesimpulan</h2>
+<p>Dengan demikian, untuk package manager yang graf dependensinya dapat berbentuk diamond, versi iteratif dengan <code>visited</code> terbukti lebih baik daripada versi rekursif naive. Ringkasan temuan:</p>
+<ol>
+<li>Resolusi dependensi transitif pada package manager Lingua Tungga dapat dimodelkan sebagai pencarian reachability pada graf dependensi.</li>
+<li>Versi rekursif naive memiliki kompleksitas terburuk <code>O(2^d)</code> pada graf diamond, sedangkan versi iteratif dengan <code>visited</code> selalu <code>O(V + E)</code>.</li>
+<li>Hasil empiris sesuai dengan teori: jumlah operasi rekursif tepat <code>2^(d+1) - 1</code> dan waktu rekursif berlipat sekitar 2 kali setiap penambahan kedalaman; versi iteratif tetap linear dan jauh lebih cepat pada graf dengan sharing.</li>
+<li>Kedua versi menghasilkan keluaran identik pada seluruh pengujian kebenaran, termasuk kasus tepi dan siklus.</li>
+<li>Untuk studi kasus package manager, algoritma iteratif dengan himpunan <code>visited</code> adalah pilihan yang tepat dari sisi efisiensi waktu dan keamanan kedalaman rekursi.</li>
+</ol>
+<h2>8. Referensi</h2>
+<ol>
+<li>Dokumen tugas CAK2BAB2 — <em>Deskripsi Tugas Besar Semester Ganjil 2026/2027</em>.</li>
+<li><a href="https://github.com/gntrees/lingua-tungga">Repositori Lingua Tungga</a> — README dan <a href="https://github.com/gntrees/lingua-tungga/blob/main/docs/spec.md">spesifikasi bahasa</a>.</li>
+<li><a href="https://github.com/gntrees/lingua-tungga/blob/main/docs/package-manager.md">Dokumentasi package manager Lingua Tungga</a> dan <a href="https://github.com/gntrees/lingua-tungga/blob/main/docs/import-v4.md">desain import v4</a>.</li>
+<li><a href="https://github.com/gntrees/lingua-tungga/blob/main/crates/lt-pkg/src/lib.rs">Sumber crate lt-pkg</a> (<code>resolve_deep</code>, <code>prune_lock</code>) dan <a href="https://github.com/gntrees/lingua-tungga/blob/main/crates/lt-hir/src/check.rs">sumber crate lt-hir</a> (<code>check_bindings</code>).</li>
+<li><a href="https://lingua-tungga.gntrees.com/">Dokumentasi resmi Lingua Tungga</a>.</li>
+<li>Python Software Foundation, <em>The Python Standard Library — <a href="https://docs.python.org/3.12/library/time.html">time</a>, <a href="https://docs.python.org/3.12/library/random.html">random</a>, <a href="https://docs.python.org/3.12/library/csv.html">csv</a></em> (Python 3.12).</li>
+<li><a href="https://matplotlib.org/">Dokumentasi matplotlib</a>.</li>
+</ol>
+<h2>9. Lampiran</h2>
+<h3>9.1 Kode Sumber</h3>
+<p>Kode sumber tugas tersedia daring pada repositori:</p>
+<p><strong>https://github.com/najibrobbani74/tubes-cak2bab2-lt-dependency</strong></p>
+<p>Berkas utama pada repositori tersebut:</p>
+<ul>
+<li><a href="https://github.com/najibrobbani74/tubes-cak2bab2-lt-dependency/blob/main/src/graph.py">src/graph.py</a> — model graf dan I/O JSON</li>
+<li><a href="https://github.com/najibrobbani74/tubes-cak2bab2-lt-dependency/blob/main/src/generator.py">src/generator.py</a> — generator pseudo-acak ber-seed</li>
+<li><a href="https://github.com/najibrobbani74/tubes-cak2bab2-lt-dependency/blob/main/src/closure_recursive.py">src/closure_recursive.py</a> — implementasi rekursif</li>
+<li><a href="https://github.com/najibrobbani74/tubes-cak2bab2-lt-dependency/blob/main/src/closure_iterative.py">src/closure_iterative.py</a> — implementasi iteratif</li>
+<li><a href="https://github.com/najibrobbani74/tubes-cak2bab2-lt-dependency/blob/main/src/cli.py">src/cli.py</a> — program utama (generate, run, correctness, benchmark)</li>
+<li><a href="https://github.com/najibrobbani74/tubes-cak2bab2-lt-dependency/blob/main/src/plot.py">src/plot.py</a> — pembuat grafik</li>
+<li><a href="https://github.com/najibrobbani74/tubes-cak2bab2-lt-dependency/blob/main/tests/test_correctness.py">tests/test_correctness.py</a> — pengujian kebenaran</li>
+<li><a href="https://github.com/najibrobbani74/tubes-cak2bab2-lt-dependency/blob/main/results/raw_measurements.csv">results/raw_measurements.csv</a> — data mentah pengukuran</li>
+<li><a href="https://github.com/najibrobbani74/tubes-cak2bab2-lt-dependency/blob/main/report/build_report.py">report/build_report.py</a> — skrip pembuat laporan ini</li>
+</ul>
+<h3>9.2 Pernyataan Penggunaan Alat Bantu</h3>
+<p>Laporan dan kode sumber ini disusun dengan bantuan alat bantu AI (coding assistant). Seluruh kode, data mentah, dan analisis telah diperiksa serta dipahami oleh anggota kelompok, dan hasil pengukuran dapat direproduksi menggunakan seed dan langkah yang didokumentasikan pada README repositori kode sumber.</p>
+<h3>9.3 Reproduksi</h3>
+<p>Versi bahasa, pustaka, perintah pengujian kebenaran, perintah benchmark, dan pembuatan grafik didokumentasikan pada <a href="https://github.com/najibrobbani74/tubes-cak2bab2-lt-dependency#readme">README repositori kode sumber</a>. Seluruh data uji dibangkitkan ulang secara deterministik menggunakan seed <code>103042580006</code> dan generator yang dijelaskan pada Bagian 4.2.</p>
+</body>
+</html>
