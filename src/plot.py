@@ -54,7 +54,7 @@ def plot_all(csv_path: Path, out_dir: Path) -> None:
     if plotted:
         ax.set_xlabel("Kedalaman graf diamond (d)")
         ax.set_ylabel("Waktu median (ms)")
-        ax.set_title("Waktu berjalan vs kedalaman — skenario diamond")
+        ax.set_title("Waktu berjalan vs kedalaman: skenario diamond")
         ax.legend()
         ax.grid(True, alpha=0.3)
         fig.tight_layout()
@@ -94,7 +94,7 @@ def plot_all(csv_path: Path, out_dir: Path) -> None:
     ax.set_yscale("log")
     ax.set_xlabel("Kedalaman graf diamond (d)")
     ax.set_ylabel("Jumlah operasi dasar (skala log)")
-    ax.set_title("Jumlah operasi dasar vs kedalaman — diamond")
+    ax.set_title("Jumlah operasi dasar vs kedalaman: diamond")
     ax.legend()
     ax.grid(True, which="both", alpha=0.3)
     fig.tight_layout()
@@ -128,7 +128,7 @@ def plot_all(csv_path: Path, out_dir: Path) -> None:
     if plotted:
         ax.set_xlabel("Jumlah paket (n)")
         ax.set_ylabel("Waktu median (ms)")
-        ax.set_title("Kasus terbaik — graf rantai")
+        ax.set_title("Kasus terbaik: graf rantai")
         ax.legend()
         ax.grid(True, alpha=0.3)
         fig.tight_layout()
