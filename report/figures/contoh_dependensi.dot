@@ -1,0 +1,14 @@
+digraph G {
+  graph [bgcolor="white", fontname="DejaVu Sans", fontsize=11, rankdir=LR, pad="0.2", nodesep="0.35", ranksep="0.55", labelloc="b"];
+  node [fontname="DejaVu Sans", fontsize=12, shape=box, style="rounded,filled", color="#475569", fillcolor="#f1f5f9", margin="0.14,0.07"];
+  edge [color="#475569", arrowsize=0.7, penwidth=1.1];
+  app [fillcolor="#dbeafe", color="#2563eb", penwidth=1.8];
+  ui [fillcolor="#dcfce7", color="#16a34a"];
+  util [fillcolor="#dcfce7", color="#16a34a"];
+  core [fillcolor="#dcfce7", color="#16a34a"];
+  app -> ui;
+  app -> util;
+  ui -> util;
+  util -> core;
+  label="Contoh dependensi: root = app. Paket yang dapat dijangkau = app, ui, util, core.";
+}

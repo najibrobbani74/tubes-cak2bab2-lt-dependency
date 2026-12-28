@@ -1,0 +1,14 @@
+digraph G {
+  graph [bgcolor="white", fontname="DejaVu Sans", fontsize=11, rankdir=LR, pad="0.2", nodesep="0.35", ranksep="0.5", labelloc="b"];
+  node [fontname="DejaVu Sans", fontsize=12, shape=box, style="rounded,filled", color="#475569", fillcolor="#f1f5f9", margin="0.14,0.07"];
+  edge [color="#475569", arrowsize=0.7, penwidth=1.1];
+  A [label="A\n1×"];
+  B [label="B\n1×"];
+  C [label="C\n1×"];
+  D [label="D\n1×", fillcolor="#dcfce7", color="#16a34a", penwidth=1.8];
+  A -> B;
+  A -> C;
+  B -> D;
+  C -> D [style=dashed, color="#94a3b8", label=" dilewati"];
+  label="Iteratif: setelah D tercatat di visited, jalur C-D melewati D. Total 4 node diproses.";
+}

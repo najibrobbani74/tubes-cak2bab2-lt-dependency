@@ -1,0 +1,17 @@
+digraph G {
+  graph [bgcolor="white", fontname="DejaVu Sans", fontsize=11, rankdir=LR, pad="0.2", nodesep="0.35", ranksep="0.5", labelloc="b"];
+  node [fontname="DejaVu Sans", fontsize=11, shape=box, style="rounded,filled", color="#475569", fillcolor="#f1f5f9", margin="0.12,0.06"];
+  edge [color="#475569", arrowsize=0.7, penwidth=1.1];
+  r [label="root", fillcolor="#dbeafe", color="#2563eb", penwidth=1.8];
+  a1 [label="L1-1"]; a2 [label="L1-2"];
+  b1 [label="L2-1"]; b2 [label="L2-2"];
+  c1 [label="L3-1", fillcolor="#dcfce7", color="#16a34a"];
+  c2 [label="L3-2", fillcolor="#dcfce7", color="#16a34a"];
+  {rank=same; a1; a2;}
+  {rank=same; b1; b2;}
+  {rank=same; c1; c2;}
+  r -> a1; r -> a2;
+  a1 -> b1; a1 -> b2; a2 -> b1; a2 -> b2;
+  b1 -> c1; b1 -> c2; b2 -> c1; b2 -> c2;
+  label="Graf diamond berlapis (d = 3, lebar 2). Setiap node menunjuk ke semua node layer berikutnya; jumlah jalur = 2^3 = 8.";
+}

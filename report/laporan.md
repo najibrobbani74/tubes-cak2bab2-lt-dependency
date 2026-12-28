@@ -13,8 +13,6 @@ Seed data uji: **103042580006** (jumlah NIM anggota kelompok).
 
 **Tujuan laporan ini** adalah membandingkan dua cara mencari seluruh paket yang dibutuhkan oleh sebuah paket pada package manager Lingua Tungga: cara **rekursif** dan cara **iteratif**. Perbandingan dilakukan dari dua sisi: teori kompleksitas waktu dan hasil pengukuran nyata (waktu berjalan, jumlah operasi, dan kedalaman rekursi). Hasilnya dipakai untuk menentukan algoritma mana yang lebih tepat untuk kasus package manager.
 
-Laporan disusun berurutan: masalah (Bagian 2), algoritma (Bagian 3), metode dan hasil (Bagian 4–5), analisis teori (Bagian 6), dan kesimpulan (Bagian 7).
-
 ## 2. Studi Kasus dan Istilah Penting
 
 ### 2.1 Apa itu Lingua Tungga dan package manager `lt`?
@@ -23,23 +21,17 @@ Laporan disusun berurutan: masalah (Bagian 2), algoritma (Bagian 3), metode dan 
 
 `lt` berperan sebagai **package manager** untuk proyek Lingua Tungga. Dependensi dideklarasikan di berkas `lt.toml`, lalu hasil resolusinya disimpan di `lt.lock` sebagai graf dependensi. Perintah seperti `lt add`, `lt update`, dan `lt vendor` harus menghitung seluruh paket yang dibutuhkan secara transitif. Implementasi aslinya dapat dilihat pada [sumber lt-pkg](https://github.com/gntrees/lingua-tungga/blob/main/crates/lt-pkg/src/lib.rs) (fungsi `resolve_deep` dan `prune_lock`). Dokumentasi resmi: [lingua-tungga.gntrees.com](https://lingua-tungga.gntrees.com/).
 
-Contoh sederhana graf dependensi:
+Jika root-nya `app`, paket yang harus tersedia adalah `{app, ui, util, core}` (Gambar 2.1). Bentuk *diamond* muncul saat dua paket sama-sama membutuhkan paket lain, misalnya `ui` dan fitur lain sama-sama membutuhkan `util`.
 
-```text
-app  ->  ui, util
-ui   ->  util
-util ->  core
-```
+![Gambar 2.1 Contoh graf dependensi Lingua Tungga](figures/contoh_dependensi.svg)
 
-Jika root-nya `app`, maka seluruh paket yang harus tersedia adalah `{app, ui, util, core}`. Bentuk *diamond* muncul ketika dua paket (misalnya `ui` dan fitur lain) sama-sama membutuhkan `util`, sehingga `util` dapat dicapai melalui lebih dari satu jalur.
+**Gambar 2.1** Contoh graf dependensi. Root `app` dapat menjangkau `ui`, `util`, dan `core`.
 
 **Klarifikasi metodologi:** aplikasi yang diuji pada tugas ini adalah program simulasi mandiri berbahasa Python yang memodelkan graf dependensi tersebut dengan data sintetis ber-seed. Program ini **tidak menjalankan compiler `lt` secara langsung**; repositori Lingua Tungga menjadi acuan domain, konteks nyata, dan model masalah.
 
 ### 2.2 Deskripsi masalah dengan bahasa sederhana
 
-Bayangkan sebuah proyek membutuhkan paket **A**. Paket A sendiri membutuhkan paket **B** dan **C**. Paket B membutuhkan **D**, dan paket C juga membutuhkan **D**. Kita perlu mengetahui paket apa saja yang harus tersedia agar A bisa dipakai. Jawabannya adalah A, B, C, dan D. Kumpulan paket itulah yang disebut **transitive dependency closure**.
-
-Package manager Lingua Tungga menjalankan proses ini ketika pengguna menjalankan `lt add`, `lt update`, atau `lt vendor`. Hal ini terdokumentasi pada [dokumentasi package manager](https://github.com/gntrees/lingua-tungga/blob/main/docs/package-manager.md) dan [desain import v4](https://github.com/gntrees/lingua-tungga/blob/main/docs/import-v4.md), serta diimplementasikan pada [sumber lt-pkg](https://github.com/gntrees/lingua-tungga/blob/main/crates/lt-pkg/src/lib.rs) (fungsi `resolve_deep` dan `prune_lock`).
+Bayangkan paket **A** membutuhkan **B** dan **C**, sedangkan **B** dan **C** sama-sama membutuhkan **D**. Paket yang harus tersedia agar A bisa dipakai adalah A, B, C, dan D. Kumpulan paket inilah yang disebut **transitive dependency closure**. Package manager Lingua Tungga menjalankan proses ini saat `lt add`, `lt update`, atau `lt vendor` (lihat [dokumentasi package manager](https://github.com/gntrees/lingua-tungga/blob/main/docs/package-manager.md) dan [desain import v4](https://github.com/gntrees/lingua-tungga/blob/main/docs/import-v4.md)).
 
 Secara formal, masalah dimodelkan sebagai **graf berarah** `G = (V, E)`:
 
@@ -129,12 +121,17 @@ Versi ini memproses setiap node paling banyak sekali dan memeriksa setiap edge d
 
 ### 3.3 Contoh penelusuran graf kecil
 
-Misalkan A membutuhkan B dan C, lalu B dan C sama-sama membutuhkan D (`A → B, A → C, B → D, C → D`).
+Pada graf A → B, A → C, B → D, C → D:
 
-- Rekursif: A memanggil B, B memanggil D (D dicatat), kembali ke A, lalu A memanggil C, C memanggil D lagi. D dikunjungi **dua kali**, sehingga total pemanggilan fungsi = 5 (A, B, D, C, D) untuk 4 paket.
-- Iteratif: A diproses dan memasukkan B, C; B diproses dan memasukkan D; C diproses dan D sudah ada di `visited`/tidak diproses ulang; D diproses sekali. Total node diproses = **4** (A, B, C, D).
+![Gambar 3.1 Penelusuran rekursif](figures/penelusuran_rekursif.svg)
 
-Perbedaan utamanya adalah: jika beberapa paket memakai dependensi yang sama, versi rekursif mengerjakannya berulang kali, sedangkan versi iteratif hanya sekali.
+**Gambar 3.1** Rekursif: D dikunjungi dua kali, total 5 pemanggilan fungsi.
+
+![Gambar 3.2 Penelusuran iteratif](figures/penelusuran_iteratif.svg)
+
+**Gambar 3.2** Iteratif: D hanya diproses sekali, total 4 node.
+
+Perbedaan utamanya: jika beberapa paket memakai dependensi yang sama, versi rekursif mengerjakannya berulang kali, sedangkan versi iteratif hanya sekali.
 
 ### 3.4 Alasan pemilihan algoritma
 
@@ -159,9 +156,13 @@ Agar percobaan rantai panjang tidak berhenti karena batas bawaan Python (sekitar
 
 - Seed: **103042580006** = jumlah NIM anggota.
 - Setiap ukuran menggunakan seed turunan `random.Random(f"{seed}:{scenario}:{ukuran}")`, sehingga data dapat direproduksi secara independen.
-- Skenario diamond: graf berlapis dengan 1 root, `d` transisi, dan 2 node per layer selain layer root. Setiap node pada layer `i` terhubung ke semua node layer `i+1`. Jumlah jalur root-ke-leaf adalah `2^d` (untuk `d = 2` ada 4 jalur: kiri-kiri, kiri-kanan, kanan-kiri, kanan-kanan; untuk `d = 3` ada 8 jalur). Label node dan urutan adjacency dibangkitkan pseudo-acak dari seed. Ini adalah kasus terburuk untuk algoritma rekursif.
-- Skenario chain: rantai `n` node (setiap node hanya punya satu dependensi berikutnya), kasus terbaik untuk kedua algoritma.
-- Skenario random: DAG berlapis acak (`Directed Acyclic Graph`, graf berarah tanpa siklus) dengan `n` node, 4 layer (tingkat kedalaman dari root), out-degree 1–3 (banyaknya dependensi langsung), dan setiap node memiliki minimal satu incoming edge (panah masuk dari layer sebelumnya). Dipakai sebagai pelengkap pengujian skala iteratif dari 100 sampai 100 000 node (tiga orde besaran).
+- Skenario diamond: 1 root, `d` transisi, dan 2 node per layer. Setiap node menunjuk ke semua node layer berikutnya, sehingga ada `2^d` jalur (Gambar 4.1). Ini kasus terburuk untuk algoritma rekursif.
+- Skenario chain: rantai `n` node, kasus terbaik untuk kedua algoritma.
+- Skenario random: DAG berlapis acak dengan `n` node, 4 layer, dan out-degree 1–3. Skenario ini dipakai untuk menguji skala iteratif dari 100 sampai 100 000 node.
+
+![Gambar 4.1 Graf diamond berlapis dengan d = 3](figures/diamond_berlapis.svg)
+
+**Gambar 4.1** Graf diamond berlapis untuk `d = 3`. Jumlah jalur dari root ke layer terakhir adalah `2^3 = 8`.
 
 ### 4.3 Ukuran, Pengulangan, dan Metrik
 

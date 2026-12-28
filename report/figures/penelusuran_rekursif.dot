@@ -1,0 +1,14 @@
+digraph G {
+  graph [bgcolor="white", fontname="DejaVu Sans", fontsize=11, rankdir=LR, pad="0.2", nodesep="0.35", ranksep="0.5", labelloc="b"];
+  node [fontname="DejaVu Sans", fontsize=12, shape=box, style="rounded,filled", color="#475569", fillcolor="#f1f5f9", margin="0.14,0.07"];
+  edge [color="#475569", arrowsize=0.7, penwidth=1.1];
+  A [label="A\n1×"];
+  B [label="B\n1×"];
+  C [label="C\n1×"];
+  D [label="D\n2×", fillcolor="#fee2e2", color="#dc2626", penwidth=1.8];
+  A -> B;
+  A -> C;
+  B -> D;
+  C -> D;
+  label="Rekursif: D dikunjungi lewat dua jalur (A-B-D dan A-C-D), total 5 pemanggilan fungsi.";
+}

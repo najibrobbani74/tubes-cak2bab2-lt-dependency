@@ -46,6 +46,10 @@ results/
   raw_measurements.csv  (dihasilkan benchmark)
   correctness.csv       (dihasilkan correctness)
   plots/
+report/
+  laporan.md / laporan.html / laporan.pdf
+  figures/*.dot         (sumber diagram Graphviz)
+  figures/*.svg         (hasil render Graphviz)
 ```
 
 ## Cara menjalankan
