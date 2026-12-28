@@ -1,0 +1,11 @@
+digraph G {
+  graph [bgcolor="white", fontname="DejaVu Sans", fontsize=11, rankdir=TB, pad="0.2", nodesep="0.28", ranksep="0.42", labelloc="b"];
+  node [fontname="DejaVu Sans", fontsize=11, shape=box, style="rounded,filled", color="#475569", fillcolor="#f1f5f9", margin="0.12,0.06"];
+  edge [color="#475569", arrowsize=0.7, penwidth=1.1];
+  r [label="T(2)\n1 panggilan", fillcolor="#dbeafe", color="#2563eb", penwidth=1.8];
+  a1 [label="T(1)"]; a2 [label="T(1)"];
+  b1 [label="T(0)"]; b2 [label="T(0)"]; b3 [label="T(0)"]; b4 [label="T(0)"];
+  r -> a1; r -> a2;
+  a1 -> b1; a1 -> b2; a2 -> b3; a2 -> b4;
+  label="Pohon pemanggilan rekursif untuk d = 2: jumlah panggilan = 1 + 2 + 4 = 7 = 2^(2+1) - 1.";
+}

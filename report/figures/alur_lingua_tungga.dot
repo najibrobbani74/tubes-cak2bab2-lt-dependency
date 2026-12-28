@@ -1,0 +1,13 @@
+digraph G {
+  graph [bgcolor="white", fontname="DejaVu Sans", fontsize=11, rankdir=LR, pad="0.2", nodesep="0.35", ranksep="0.5", labelloc="b"];
+  node [fontname="DejaVu Sans", fontsize=12, shape=box, style="rounded,filled", color="#475569", fillcolor="#f1f5f9", margin="0.14,0.07"];
+  edge [color="#475569", arrowsize=0.7, penwidth=1.1];
+  toml [label="lt.toml\ndependensi proyek", fillcolor="#dbeafe", color="#2563eb", penwidth=1.8];
+  pm [label="package manager lt\n(lt add / update / vendor)", fillcolor="#fef3c7", color="#d97706"];
+  lock [label="lt.lock\ngraf dependensi", fillcolor="#dcfce7", color="#16a34a"];
+  result [label="daftar paket\nyang dibutuhkan", fillcolor="#dcfce7", color="#16a34a"];
+  toml -> pm;
+  pm -> lock;
+  lock -> result;
+  label="Alur package manager Lingua Tungga: dependensi ditulis di lt.toml, diresolusi menjadi graf di lt.lock, lalu dipakai untuk menentukan paket, termasuk dependensi transitif.";
+}

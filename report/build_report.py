@@ -192,13 +192,17 @@ Seed data uji: **103042580006** (jumlah NIM anggota kelompok).
 
 **Lingua Tungga** adalah bahasa pemrograman dengan compiler bernama `lt`. Satu berkas sumber `.lt` dapat dikompilasi menjadi library untuk beberapa bahasa target (TypeScript, Python, Go, C, dan Rust) dengan perilaku yang sama. Lingua Tungga tidak memiliki runtime, `main`, atau I/O sendiri; hasilnya adalah library untuk bahasa host.
 
-`lt` berperan sebagai **package manager** untuk proyek Lingua Tungga. Dependensi dideklarasikan di berkas `lt.toml`, lalu hasil resolusinya disimpan di `lt.lock` sebagai graf dependensi. Perintah seperti `lt add`, `lt update`, dan `lt vendor` harus menghitung seluruh paket yang dibutuhkan secara transitif. Implementasi aslinya dapat dilihat pada [sumber lt-pkg](https://github.com/gntrees/lingua-tungga/blob/main/crates/lt-pkg/src/lib.rs) (fungsi `resolve_deep` dan `prune_lock`). Dokumentasi resmi: [lingua-tungga.gntrees.com](https://lingua-tungga.gntrees.com/).
+`lt` adalah **package manager** untuk proyek Lingua Tungga (Gambar 2.1). Dependensi ditulis di `lt.toml`; hasil resolusinya disimpan di `lt.lock` sebagai graf dependensi. Implementasinya ada pada [sumber lt-pkg](https://github.com/gntrees/lingua-tungga/blob/main/crates/lt-pkg/src/lib.rs) (`resolve_deep` dan `prune_lock`); dokumentasi resmi: [lingua-tungga.gntrees.com](https://lingua-tungga.gntrees.com/).
 
-Jika root-nya `app`, paket yang harus tersedia adalah `{{app, ui, util, core}}` (Gambar 2.1). Bentuk *diamond* muncul saat dua paket sama-sama membutuhkan paket lain, misalnya `ui` dan fitur lain sama-sama membutuhkan `util`.
+![Gambar 2.1 Alur package manager lt](figures/alur_lingua_tungga.svg)
 
-![Gambar 2.1 Contoh graf dependensi Lingua Tungga](figures/contoh_dependensi.svg)
+**Gambar 2.1** Alur `lt.toml` sampai daftar paket yang dibutuhkan.
 
-**Gambar 2.1** Contoh graf dependensi. Root `app` dapat menjangkau `ui`, `util`, dan `core`.
+Jika root-nya `app`, paket yang harus tersedia adalah `{{app, ui, util, core}}` (Gambar 2.2). Bentuk *diamond* muncul saat dua paket sama-sama membutuhkan paket lain.
+
+![Gambar 2.2 Contoh graf dependensi Lingua Tungga](figures/contoh_dependensi.svg)
+
+**Gambar 2.2** Contoh graf dependensi. Root `app` dapat menjangkau `ui`, `util`, dan `core`.
 
 **Klarifikasi metodologi:** aplikasi yang diuji pada tugas ini adalah program simulasi mandiri berbahasa Python yang memodelkan graf dependensi tersebut dengan data sintetis ber-seed. Program ini **tidak menjalankan compiler `lt` secara langsung**; repositori Lingua Tungga menjadi acuan domain, konteks nyata, dan model masalah.
 
@@ -272,7 +276,7 @@ function CLOSURE_REC(v, adj, result, active):
 
 Untuk versi iteratif: `roots` adalah daftar paket awal, `visited` adalah himpunan paket yang sudah selesai diproses, dan `stack` adalah daftar tunggu (tumpukan, LIFO) paket yang akan diproses.
 
-Versi ini **tidak** memakai himpunan `visited` global. Akibatnya, paket yang dapat dicapai melalui banyak jalur akan dieksplorasi ulang melalui setiap jalur. Baris `active.remove(v)` penting: setelah selesai menelusuri satu cabang, `v` dihapus dari jalur aktif agar cabang lain tidak salah mengira terjadi siklus.
+Versi ini **tidak** memakai himpunan `visited` global, sehingga paket yang dapat dicapai melalui banyak jalur dieksplorasi ulang. Baris `active.remove(v)` menghapus `v` dari jalur aktif setelah satu cabang selesai.
 
 ### 3.2 Versi Iteratif (daftar tunggu + `visited`)
 
@@ -354,7 +358,7 @@ Agar percobaan rantai panjang tidak berhenti karena batas bawaan Python (sekitar
 
 ### 5.1 Pengujian Kebenaran
 
-Seluruh 13 kasus uji (termasuk graf kosong, node tunggal, siklus, siklus dengan ekor, diamond, multi-root, disconnected, chain, dan DAG acak) menghasilkan keluaran identik antara versi rekursif, versi iteratif, dan **pembanding BFS** (lihat glosarium; hasilnya dianggap benar). Pada seluruh 260 baris benchmark, hash keluaran versi rekursif dan iteratif juga identik untuk setiap ukuran. Pada baris `diamond_small`, paket D dikunjungi dua kali oleh versi rekursif sehingga operasinya 5, bukan 4.
+Seluruh 13 kasus uji pada Tabel 5.1 menghasilkan keluaran identik antara versi rekursif, versi iteratif, dan **pembanding BFS** (lihat glosarium). Pada seluruh 260 baris benchmark, hash keluaran versi rekursif dan iteratif juga identik untuk setiap ukuran. Pada baris `diamond_small`, paket D dikunjungi dua kali oleh versi rekursif sehingga operasinya 5, bukan 4.
 
 **Tabel 5.1** Hasil pengujian kebenaran. Kolom `Ops rek.` = jumlah pemanggilan fungsi rekursif; `Ops iter.` = jumlah node diproses; `Depth rek.` = kedalaman rekursi maksimum.
 
@@ -448,6 +452,10 @@ Hitung beberapa nilai untuk melihat polanya:
 - `T(2) = 2·3 + 1 = 7`
 - `T(3) = 2·7 + 1 = 15`
 
+![Gambar 6.1 Pohon pemanggilan rekursif untuk d = 2](figures/pohon_rekursi.svg)
+
+**Gambar 6.1** Pohon pemanggilan untuk `d = 2`: 1 + 2 + 4 = 7 panggilan.
+
 Polanya adalah `2^(d+1) - 1`. Pembuktian dengan induksi: untuk `d = 0`, `2^1 - 1 = 1` (benar). Jika `T(d-1) = 2^d - 1`, maka `T(d) = 2·(2^d - 1) + 1 = 2^(d+1) - 1` (terbukti).
 
 Jadi `T(d) = O(2^d)`. Dari `V = 1 + 2d` diperoleh `d = (V - 1) / 2`, sehingga `T(V) = O(2^(V/2))`. Nilai ini eksponensial terhadap jumlah node pada graf diamond lengkap.
@@ -476,9 +484,11 @@ Pada skenario random DAG (Tabel 5.4, Gambar 5.5), rentang `n` 100–100 000 (tig
 
 ### 6.4 Kapan Masing-masing Algoritma Tepat Digunakan
 
-- **Rekursif tanpa memoization kurang cocok** untuk package manager nyata yang grafnya dapat memiliki banyak dependensi yang dipakai bersama, karena jumlah jalur dapat tumbuh eksponensial terhadap jumlah paket.
-- **Rekursif dengan memoization** (hasil yang sudah dihitung disimpan) juga memiliki kompleksitas waktu `O(V + E)`, tetapi masih bisa terkena *stack overflow* jika rantainya sangat dalam. Untuk ukuran graf package manager, kedalaman dapat melebihi batas stack bahasa pemrograman.
-- **Iteratif dengan `visited` lebih cocok** untuk package manager produksi pada model pengujian ini: waktu linear `O(V + E)`, selama memori stack cukup, tidak dibatasi kedalaman rekursi, dan mudah ditambah pemangkasan saat node dimasukkan ke daftar tunggu untuk menghemat memori.
+Rekursif tanpa memoization kurang cocok untuk graf dengan banyak dependensi yang dipakai bersama karena jumlah jalur dapat tumbuh eksponensial. Rekursif dengan memoization tetap `O(V + E)`, tetapi berisiko *stack overflow* pada rantai panjang. Iteratif dengan `visited` lebih cocok untuk package manager: waktu linear `O(V + E)`, tidak dibatasi kedalaman rekursi Python, dan mudah menambah pemangkasan saat node masuk daftar tunggu.
+
+![Gambar 6.2 Panduan memilih algoritma](figures/pilihan_algoritma.svg)
+
+**Gambar 6.2** Panduan singkat memilih algoritma untuk graf dependensi.
 
 ## 7. Kesimpulan
 

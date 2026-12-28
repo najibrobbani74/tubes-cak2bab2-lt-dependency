@@ -1,0 +1,15 @@
+digraph G {
+  graph [bgcolor="white", fontname="DejaVu Sans", fontsize=11, rankdir=TB, pad="0.2", nodesep="0.3", ranksep="0.4", labelloc="b"];
+  node [fontname="DejaVu Sans", fontsize=11, shape=box, style="rounded,filled", color="#475569", fillcolor="#f1f5f9", margin="0.12,0.06"];
+  edge [color="#475569", arrowsize=0.7, penwidth=1.1];
+  q1 [label="Banyak dependensi dipakai bersama?\n( bentuk diamond )", fillcolor="#dbeafe", color="#2563eb", penwidth=1.8];
+  q2 [label="Rantai sangat dalam\n(melewati batas stack)?", fillcolor="#dbeafe", color="#2563eb", penwidth=1.8];
+  iter1 [label="Iteratif dengan visited\nO(V + E), tidak dibatasi kedalaman", fillcolor="#dcfce7", color="#16a34a", penwidth=1.8];
+  iter2 [label="Iteratif dengan visited", fillcolor="#dcfce7", color="#16a34a", penwidth=1.8];
+  rec [label="Rekursif sederhana boleh\nuntuk graf kecil tanpa sharing", fillcolor="#fef3c7", color="#d97706"];
+  q1 -> iter1 [label="Ya"];
+  q1 -> q2 [label="Tidak"];
+  q2 -> iter2 [label="Ya"];
+  q2 -> rec [label="Tidak"];
+  label="Panduan memilih algoritma berdasarkan bentuk graf. Untuk package manager, iteratif dengan visited adalah pilihan utama.";
+}
