@@ -158,26 +158,25 @@ Agar percobaan rantai panjang tidak berhenti karena batas bawaan Python (sekitar
 
 ### 4.2 Seed dan Generator Data
 
-- Seed: **103042580006** = jumlah NIM anggota.
-- Setiap ukuran menggunakan seed turunan `random.Random(f"{seed}:{scenario}:{ukuran}")`, sehingga data dapat direproduksi secara independen.
-- Skenario diamond: 1 root, `d` transisi, dan 2 node per layer. Setiap node menunjuk ke semua node layer berikutnya, sehingga ada `2^d` jalur (Gambar 4.1). Ini kasus terburuk untuk algoritma rekursif.
-- Skenario chain: rantai `n` node, kasus terbaik untuk kedua algoritma.
-- Skenario random: DAG berlapis acak dengan `n` node, 4 layer, dan out-degree 1–3. Skenario ini dipakai untuk menguji skala iteratif dari 100 sampai 100 000 node.
+Seed: **103042580006** = jumlah NIM anggota. Setiap ukuran memakai seed turunan `random.Random(f"{seed}:{scenario}:{ukuran}")` agar data dapat direproduksi secara independen. Tiga skenario pengujian dirangkum pada Tabel 4.1.
+
+**Tabel 4.1** Skenario, bentuk graf, dan ukuran pengujian.
+
+| Skenario | Bentuk graf | Ukuran yang diuji |
+| --- | --- | --- |
+| diamond | 1 root, `d` transisi, 2 node per layer; `2^d` jalur | `d = 6, 8, 10, 12, 14, 16, 18, 19, 20, 21, 22` (11 ukuran) |
+| chain | rantai `n` node | `n = 50, 100, 200, 300, 500, 700, 1 000, 1 300, 1 600, 2 000` (10 ukuran) |
+| random | DAG berlapis acak: `n` node, 4 layer, out-degree 1–3 | `n = 100, 200, 500, 1 000, 2 000, 5 000, 10 000, 20 000, 50 000, 100 000` (10 ukuran) |
 
 ![Gambar 4.1 Graf diamond berlapis dengan d = 3](figures/diamond_berlapis.svg)
 
 **Gambar 4.1** Graf diamond berlapis untuk `d = 3`. Jumlah jalur dari root ke layer terakhir adalah `2^3 = 8`.
 
-### 4.3 Ukuran, Pengulangan, dan Metrik
+### 4.3 Pengulangan dan Metrik
 
-- Minimal 10 ukuran berbeda per skenario utama:
-  - diamond: `d = 6, 8, 10, 12, 14, 16, 18, 19, 20, 21, 22`;
-  - chain: `n = 50, 100, 200, 300, 500, 700, 1 000, 1 300, 1 600, 2 000`;
-  - random: `n = 100, 200, 500, 1 000, 2 000, 5 000, 10 000, 20 000, 50 000, 100 000`.
 - Setiap ukuran diulang **5 kali**; dilaporkan **median** waktu berjalan.
-- Metrik yang dicatat: waktu berjalan (ms), jumlah operasi dasar (versi rekursif = jumlah pemanggilan fungsi; versi iteratif = jumlah paket yang diambil dan diproses dari stack), jumlah edge diperiksa, kedalaman rekursi maksimum, jumlah hasil, dan hash keluaran (sidik digital hasil untuk membandingkan keluaran).
-- Batas waktu per percobaan rekursif: 60 detik (ketentuan untuk algoritma eksponensial). Pada rentang yang dipilih, seluruh percobaan selesai di bawah batas.
-- Data mentah lengkap (260 baris) disertakan dalam paket pengumpulan sebagai berkas data mentah hasil pengukuran `raw_measurements.csv`.
+- Metrik: waktu berjalan (ms), operasi dasar (rekursif = pemanggilan fungsi; iteratif = node diproses), edge diperiksa, kedalaman rekursi maksimum, jumlah hasil, dan hash keluaran.
+- Batas waktu rekursif: 60 detik. Data mentah lengkap (260 baris) tersedia sebagai `raw_measurements.csv`.
 
 ## 5. Hasil Pengukuran
 
@@ -323,27 +322,38 @@ Polanya adalah `2^(d+1) - 1`. Pembuktian dengan induksi: untuk `d = 0`, `2^1 - 1
 
 Jadi `T(d) = O(2^d)`. Dari `V = 1 + 2d` diperoleh `d = (V - 1) / 2`, sehingga `T(V) = O(2^(V/2))`. Nilai ini eksponensial terhadap jumlah node pada graf diamond lengkap.
 
-- Terbaik: graf rantai atau pohon tanpa dependensi yang dipakai bersama → setiap node dikunjungi sekali → `O(V + E)`.
-- Terburuk: graf diamond berlapis → `O(2^d)`, atau secara umum sebanding dengan jumlah jalur root-ke-node.
-- Rata-rata: tergantung seberapa banyak dependensi dipakai bersama. Untuk graf acak, waktunya bisa berada di antara dua kasus di atas.
-- Ruang versi rekursif: tidak ada himpunan `visited`; yang disimpan hanya `result` berisi `V` paket, `active` sepanjang satu jalur (paling banyak `d` paket), dan stack rekursi sedalam `d`. Total `O(V + d)`, di luar penyimpanan graf `O(V + E)`.
+**Tabel 6.1** Ringkasan kompleksitas untuk tiga kasus.
+
+| Kasus | Bentuk graf | Rekursif tanpa memoization | Iteratif dengan `visited` |
+| --- | --- | --- | --- |
+| Terbaik | rantai/pohon tanpa dependensi dipakai bersama | `O(V + E)` | `O(V + E)` |
+| Terburuk | diamond berlapis | `O(2^d)`; sebanding jumlah jalur | `O(V + E)` |
+| Rata-rata | tergantung banyaknya dependensi dipakai bersama | antara `O(V + E)` dan `O(2^d)` | `O(V + E)` |
+
+Ruang versi rekursif `O(V + d)`, di luar penyimpanan graf `O(V + E)`; versi iteratif `O(V + E)` pada implementasi ini.
 
 ### 6.2 Perbandingan Teori dan Data Empiris
 
-Pada skenario diamond (Tabel 5.2, Gambar 5.1–5.3), jumlah operasi rekursif mengikuti `2^(d+1) - 1`: `d = 6` menghasilkan 127 operasi, sedangkan `2^7 - 1 = 127`; `d = 22` menghasilkan 8388607 operasi, sesuai `2^23 - 1 = 8 388 607`. Hasil ini sesuai dengan penurunan relasi rekurens. Jumlah operasi iteratif juga sama dengan `V = 2d + 1`: 13 operasi pada `d = 6` (`V = 13`) dan 45 operasi pada `d = 22` (`V = 45`).
+**Tabel 6.2** Perbandingan teori dan hasil pengukuran.
 
-Untuk `d >= 18`, setiap kenaikan `d` sebesar 1 membuat waktu rekursif naik sekitar 2 kali lipat (data: 1,97–2,23 kali), sesuai pertumbuhan `O(2^d)`. Rasio waktu rekursif terhadap iteratif meningkat dari puluhan kali pada `d` kecil menjadi sekitar 238 266 kali pada `d = 22` (4 530,6 ms vs 0,019 ms). Waktu iteratif hampir tidak berubah (0,006–0,023 ms) karena grafnya hanya berisi 13–45 node; nilai ini lebih dipengaruhi biaya pemanggilan Python dan ketelitian alat ukur (sekitar 0,001 ms).
+| Skenario | Prediksi teori | Hasil empiris | Kesesuaian |
+| --- | --- | --- | --- |
+| Diamond | `T(d) = O(2^d)`; operasi `2^(d+1) - 1`; iteratif `O(V + E)` | operasi 127 → 8388607; waktu rekursif 0,048 → 4 530,6 ms; iteratif 0,006–0,023 ms; naik sekitar 2 kali per kenaikan `d` | Sesuai |
+| Chain | `O(V + E)`; kedua versi `n` operasi | operasi = `n`; waktu rekursif 1,76 ms vs iteratif 1,10 ms pada `n = 2 000`; kedalaman = `n` | Sesuai; rekursif sedikit lebih lambat karena overhead |
+| Random DAG | iteratif `O(V + E)` | `n` 100 → 100 000: waktu 0,067 → 138,1 ms; edge 188 → 176 055 | Mendekati linear (Gambar 5.5) |
 
-Pada skenario chain (Tabel 5.3, Gambar 5.4), kedua algoritma melakukan tepat `n` operasi pada rantai `n` node. Waktu keduanya tumbuh mendekati linear; versi rekursif sedikit lebih lambat karena biaya tambahan pemanggilan fungsi rekursif (1,76 ms vs 1,10 ms pada `n = 2 000`). Kedalaman rekursi maksimum sama dengan `n` (50–2 000), sehingga rantai yang jauh lebih panjang dapat terkena *stack overflow*.
-
-Pada skenario random DAG (Tabel 5.4, Gambar 5.5), rentang `n` 100–100 000 (tiga orde besaran) menunjukkan waktu iteratif tumbuh dari 0,067 ms ke 138,1 ms, sejalan dengan `O(V + E)`. Jumlah edge pada graf tumbuh linear terhadap `n` (188 edge pada `n = 100`; 176 055 edge pada `n = 100 000`). Pada grafik log-log (Gambar 5.5), pertumbuhannya hampir lurus. Sedikit penyimpangan bisa berasal dari cache memori, alokasi struktur data, dan biaya tambahan Python per node.
+Untuk `d >= 18`, kenaikan `d` sebesar 1 membuat waktu rekursif naik sekitar 2 kali lipat (data: 1,97–2,23 kali). Rasio waktu rekursif terhadap iteratif mencapai sekitar 238 266 kali pada `d = 22` (4 530,6 ms vs 0,019 ms). Waktu iteratif hampir tidak berubah (0,006–0,023 ms) karena grafnya hanya berisi 13–45 node; nilai ini lebih dipengaruhi biaya pemanggilan Python dan ketelitian alat ukur (sekitar 0,001 ms). Penyimpangan kecil dijelaskan pada Tabel 6.3.
 
 ### 6.3 Penyebab Penyimpangan
 
-1. Ketelitian alat ukur pada ukuran kecil: waktu iteratif 0,006–0,023 ms berada dekat batas ketelitian pengukuran, sehingga variasinya tidak sepenuhnya mencerminkan pertumbuhan algoritmik.
-2. Biaya tambahan Python: versi rekursif memiliki biaya per pemanggilan lebih tinggi (membuat dan menghapus kerangka fungsi atau *frame*, mengubah himpunan `active`) dibanding loop iteratif. Ini menjelaskan pengali pada kurva (kurva bergeser ke atas), bukan perubahan kelas kompleksitas.
-3. Median dan gangguan sistem operasi (noise): pengukuran 5 ulangan dengan median mengurangi pengaruh gangguan, tetapi variasi kecil tetap ada pada nilai sub-milidetik.
-4. Memori/cache: pada skenario random 100 000 node, waktu per node dapat sedikit meningkat karena cache dan alokasi memori; secara asimtotik tetap linear terhadap `V + E`.
+**Tabel 6.3** Penyebab penyimpangan teori dan data.
+
+| Penyebab | Efek pada data |
+| --- | --- |
+| Ketelitian alat ukur | waktu iteratif 0,006–0,023 ms dekat batas presisi; variasinya tidak sepenuhnya mencerminkan pertumbuhan |
+| Biaya tambahan Python | versi rekursif lebih lambat per pemanggilan (kerangka fungsi, `active`); kurva bergeser ke atas, kelas kompleksitas tetap |
+| Gangguan sistem operasi (noise) | median 5 ulangan mengurangi gangguan; variasi kecil tetap ada pada nilai sub-milidetik |
+| Memori/cache | pada random 100 000 node, waktu per node sedikit meningkat; asimtotik tetap linear terhadap `V + E` |
 
 ### 6.4 Kapan Masing-masing Algoritma Tepat Digunakan
 
